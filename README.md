@@ -95,7 +95,8 @@ client := tungo.NewClient(
 	tungo.WithCompanyID("co_123"),                // default: TUNGO_COMPANY_ID
 	tungo.WithWorkspaceID("ws_123"),              // default: TUNGO_WORKSPACE_ID
 	tungo.WithBaseURL(os.Getenv("MY_TUNGO_URL")), // default (also when the value is empty): TUNGO_BASE_URL, then https://api.tungo.kz
-	tungo.WithTimeout(30*time.Second),            // default: 60 s, 600 s for a chat turn
+	tungo.WithTimeout(30*time.Second),            // default: 60 s; not for a chat turn
+	tungo.WithChatTimeout(5*time.Minute),         // default: 600 s, a non-streaming chat turn
 	tungo.WithMaxRetries(3),                      // default: 2
 	tungo.WithHTTPClient(&http.Client{}),         // default: a shared client with keep-alive
 	tungo.WithHeader("X-Trace", "billing-job"),
@@ -190,6 +191,7 @@ The timeout covers the whole request including reading the body. Streaming calls
 client := base.WithOptions(
 	tungo.WithMaxRetries(5),           // 0 disables retries
 	tungo.WithTimeout(20*time.Second), // for every attempt, the response body included
+	// A chat turn keeps its own 600 s (WithChatTimeout): a cut turn goes on and is charged.
 )
 
 // ...or for one call.
@@ -219,7 +221,7 @@ if err != nil {
 fmt.Println(turn.Answer)
 ```
 
-`WithTimeout` and `WithRequestTimeout` bound one attempt. The SDK never sets `http.Client.Timeout`, so a custom HTTP client keeps working for streams. `WithStreamIdleTimeout` changes the idle timeout of streams; it counts only the time a read waits for the server, not the time your code spends on an event. A `Retry-After` of zero or in the past does not make the SDK retry at once: the normal backoff applies. The rate-limit headers of a response are available through `WithResponseInto` and `Response.RateLimit`.
+`WithTimeout` and `WithRequestTimeout` bound one attempt. Set on the client, `WithTimeout` covers ordinary calls only: a non-streaming chat turn (`Chat.Create`, `Chat.Answer`, `Ask`) keeps its own `WithChatTimeout` (default 600 s), because a cut turn goes on and is charged while its retry fails with 409 `idempotency_in_progress`; given to one call, it bounds that call whatever its kind. The SDK never sets `http.Client.Timeout`, so a custom HTTP client keeps working for streams. `WithStreamIdleTimeout` changes the idle timeout of streams; it counts only the time a read waits for the server, not the time your code spends on an event. A `Retry-After` of zero or in the past does not make the SDK retry at once: the normal backoff applies. The rate-limit headers of a response are available through `WithResponseInto` and `Response.RateLimit`.
 
 ## Pagination
 
@@ -481,7 +483,7 @@ The same API is available in ten languages. All SDKs are generated from one cont
 
 ## Versioning and support
 
-This library follows [Semantic Versioning](https://semver.org/). Minor and patch releases are backwards compatible: the API grows by additions, and a field or method that is to go away is first marked deprecated and kept for at least six months. Breaking changes come only in a new major version and are listed, with migration notes, in the [changelog](https://github.com/TungoAI/tungo-sdk-go/blob/main/CHANGELOG.md). This README describes version 2.0.0.
+This library follows [Semantic Versioning](https://semver.org/). Minor and patch releases are backwards compatible: the API grows by additions, and a field or method that is to go away is first marked deprecated and kept for at least six months. Breaking changes come only in a new major version and are listed, with migration notes, in the [changelog](https://github.com/TungoAI/tungo-sdk-go/blob/main/CHANGELOG.md). This README describes version 2.0.1.
 
 Questions and problems go to support in the [Tungo personal cabinet](https://app.tungo.kz). The code is generated from the API contract and a change to a generated file is overwritten by the next generation, so describe the change you need in your request rather than opening a pull request. To report a vulnerability, follow the [security policy](https://github.com/TungoAI/tungo-sdk-go/blob/main/SECURITY.md).
 

@@ -5825,6 +5825,8 @@ type ChatDialogRating struct {
 	At string `json:"at"`
 	// Комментарий человека; null — без комментария
 	Comment *string `json:"comment"`
+	// Что было не так — ключ причины из GET …/chat/rating-options (только у оценки 1–3); null — не указано
+	Reason *string `json:"reason"`
 	// Оценка разговора: от 1 (плохо) до 5 (отлично)
 	Score int64 `json:"score"`
 
@@ -5846,7 +5848,7 @@ func (v ChatDialogRating) RawJSON() string { return string(v.raw) }
 
 // ExtraFields returns the properties of the decoded JSON that this SDK version has no field for.
 func (v ChatDialogRating) ExtraFields() map[string]json.RawMessage {
-	return extraFields(v.raw, "at", "comment", "score")
+	return extraFields(v.raw, "at", "comment", "reason", "score")
 }
 
 // ChatDialogSummary: Разговор в списке
@@ -11147,7 +11149,7 @@ func (v IsnaSummary) MarshalJSON() ([]byte, error) {
 type IsnaSummaryDownload struct {
 	// Подпись кнопки скачивания
 	Button string `json:"button"`
-	// Адрес экрана формы в приложении Tungo (/reporting/form?form=…&period=…)
+	// Адрес экрана формы в приложении Tungo (/c/co_…/reporting/form?form=…&period=…)
 	Screen string `json:"screen"`
 
 	raw json.RawMessage
@@ -11970,6 +11972,12 @@ const (
 type OneCStatus struct {
 	// Подключена ли 1С
 	Connected bool `json:"connected"`
+	// Действующая программа Tungo Connector компании; null — не привязана. Только сессии кабинета, по ключу API поля нет
+	Connector *OneCStatusConnector `json:"connector,omitempty"`
+	// Только сессии кабинета, по ключу API поля нет. Действующие входы расширения Tungo в базе подключения (свежие первыми): через программу — в той же базе, что за программой (ИдентификаторИнформационнойБазы и метка места); ч…
+	ExtensionLogins []OneCStatusExtensionLoginItem `json:"extension_logins,omitzero"`
+	// Только сессии кабинета, по ключу API поля нет. Через программу: есть свежий вход расширения в той же базе — пока программа не на связи, чат и одобрение того человека пойдут через расширение. Иначе false
+	FallbackReady *bool `json:"fallback_ready,omitempty"`
 	// Как Tungo достаёт данные 1С: odata — живая 1С через интернет; connector — коробочная 1С в офисе через программу Tungo Connector; module — через расширение «Tungo в 1С», пока у человека открыта 1С; snapshot — загруженная …
 	Gateway *OneCGateway `json:"gateway"`
 	// Итог последней проверки; null — не проверялось или не подключена
@@ -11995,7 +12003,75 @@ func (v OneCStatus) RawJSON() string { return string(v.raw) }
 
 // ExtraFields returns the properties of the decoded JSON that this SDK version has no field for.
 func (v OneCStatus) ExtraFields() map[string]json.RawMessage {
-	return extraFields(v.raw, "connected", "gateway", "last_check", "updated_at")
+	return extraFields(v.raw, "connected", "connector", "extension_logins", "fallback_ready", "gateway", "last_check", "updated_at")
+}
+
+// OneCStatusConnector: Действующая программа Tungo Connector компании; null — не привязана. Только сессии кабинета, по ключу API поля нет
+type OneCStatusConnector struct {
+	// Название базы 1С за программой; null — программа старой версии не назвала
+	BaseName *string `json:"base_name"`
+	// Имя компьютера из последнего соединения; null — программа ещё не подключалась
+	Hostname *string `json:"hostname"`
+	// Tungo берёт данные 1С через эту программу (gateway connector); false — программа привязана, но не используется: 1С компании работает другим способом
+	InUse bool `json:"in_use"`
+	// Когда программа последний раз была на связи, ISO 8601 UTC; null — ещё не была
+	LastSeenAt *string `json:"last_seen_at"`
+	// Имя устройства, данное при привязке
+	Name string `json:"name"`
+	// Программа на связи сейчас
+	Online bool `json:"online"`
+
+	raw json.RawMessage
+}
+
+// UnmarshalJSON decodes the object and keeps its JSON for RawJSON and ExtraFields.
+func (v *OneCStatusConnector) UnmarshalJSON(data []byte) error {
+	type plain OneCStatusConnector
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	v.raw = append(v.raw[:0], data...)
+	return nil
+}
+
+// RawJSON returns the JSON this value was decoded from; it is empty for a value built in code.
+func (v OneCStatusConnector) RawJSON() string { return string(v.raw) }
+
+// ExtraFields returns the properties of the decoded JSON that this SDK version has no field for.
+func (v OneCStatusConnector) ExtraFields() map[string]json.RawMessage {
+	return extraFields(v.raw, "base_name", "hostname", "in_use", "last_seen_at", "name", "online")
+}
+
+// OneCStatusExtensionLoginItem is a model of the API contract.
+type OneCStatusExtensionLoginItem struct {
+	// Название базы 1С
+	BaseName string `json:"base_name"`
+	// Когда расширение последний раз было на связи (опрос канала), ISO 8601 UTC; null — ещё не было
+	LastSeenAt *string `json:"last_seen_at"`
+	// Пользователь 1С, под которым открыта база
+	OneCUser string `json:"onec_user"`
+	// Человек Tungo, который вошёл из 1С; null — имя не задано
+	UserName *string `json:"user_name"`
+
+	raw json.RawMessage
+}
+
+// UnmarshalJSON decodes the object and keeps its JSON for RawJSON and ExtraFields.
+func (v *OneCStatusExtensionLoginItem) UnmarshalJSON(data []byte) error {
+	type plain OneCStatusExtensionLoginItem
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	v.raw = append(v.raw[:0], data...)
+	return nil
+}
+
+// RawJSON returns the JSON this value was decoded from; it is empty for a value built in code.
+func (v OneCStatusExtensionLoginItem) RawJSON() string { return string(v.raw) }
+
+// ExtraFields returns the properties of the decoded JSON that this SDK version has no field for.
+func (v OneCStatusExtensionLoginItem) ExtraFields() map[string]json.RawMessage {
+	return extraFields(v.raw, "base_name", "last_seen_at", "onec_user", "user_name")
 }
 
 // OneCStatusLastCheck: Итог последней проверки; null — не проверялось или не подключена
@@ -12671,6 +12747,8 @@ type ProposalHeader struct {
 	DocumentTitle string `json:"document_title"`
 	// Набор OData 1С, куда ляжет запись (Document_… — документ, Catalog_… — справочник); для отладки
 	EntitySet string `json:"entity_set"`
+	// «По документу» расходного кассового ордера: удостоверение личности получателя
+	IdentityDocument *string `json:"identity_document,omitempty"`
 	// Net is the "net" property.
 	Net Money `json:"net"`
 	// Organization is the "organization" property.
@@ -12679,6 +12757,10 @@ type ProposalHeader struct {
 	PaymentPurpose *string `json:"payment_purpose,omitempty"`
 	// Включают ли суммы строк НДС (реквизит СуммаВключаетНДС); нет — у документа такого реквизита нет
 	PricesIncludeVAT *bool `json:"prices_include_vat,omitempty"`
+	// «Выдать» расходного или «Принято от» приходного кассового ордера — имя, которое печатается в ордере и по которому кассир выдаёт деньги
+	PrintName *string `json:"print_name,omitempty"`
+	// Стороны из строк табличных частей (кроме товаров и услуг): подотчётники платёжки, поставщики авансового отчёта
+	RowParties []ProposalRowParty `json:"row_parties,omitzero"`
 	// Total is the "total" property.
 	Total Money `json:"total"`
 	// VAT is the "vat" property.
@@ -12702,7 +12784,7 @@ func (v ProposalHeader) RawJSON() string { return string(v.raw) }
 
 // ExtraFields returns the properties of the decoded JSON that this SDK version has no field for.
 func (v ProposalHeader) ExtraFields() map[string]json.RawMessage {
-	return extraFields(v.raw, "accounts", "comment", "contract", "counterparty", "date", "document_title", "entity_set", "net", "organization", "payment_purpose", "prices_include_vat", "total", "vat")
+	return extraFields(v.raw, "accounts", "comment", "contract", "counterparty", "date", "document_title", "entity_set", "identity_document", "net", "organization", "payment_purpose", "prices_include_vat", "print_name", "row_parties", "total", "vat")
 }
 
 // MarshalJSON encodes the object; constant fields are filled in and required lists and maps are never null.
@@ -13099,6 +13181,8 @@ func (v *ProposalPage) Next(ctx context.Context) (*ProposalPage, error) {
 type ProposalParty struct {
 	// БИН/ИИН — 12 цифр (БИН у юрлица, ИИН у ИП и физлица). Нет — в 1С не заполнен
 	BIN *string `json:"bin,omitempty"`
+	// counterparty — контрагент; individual — физическое лицо (подотчётник, работник), имя тогда «Физическое лицо не найдено в 1С», если его нет. Нет — своя организация
+	Kind *ProposalPartyKind `json:"kind,omitempty"`
 	// Название для показа. Не нашёлся в 1С — «Контрагент не найден в 1С»
 	Name string `json:"name"`
 	// Ref_Key контрагента или организации в 1С (GUID). Показывать не нужно — это ссылка для перехода в 1С и для отладки
@@ -13122,8 +13206,21 @@ func (v ProposalParty) RawJSON() string { return string(v.raw) }
 
 // ExtraFields returns the properties of the decoded JSON that this SDK version has no field for.
 func (v ProposalParty) ExtraFields() map[string]json.RawMessage {
-	return extraFields(v.raw, "bin", "name", "ref")
+	return extraFields(v.raw, "bin", "kind", "name", "ref")
 }
+
+// ProposalPartyKind: counterparty — контрагент; individual — физическое лицо (подотчётник, работник), имя тогда «Физическое лицо не найдено в 1С», если его нет. Нет — своя организация
+//
+// The set is open: a value this SDK version does not know is kept as it was received.
+type ProposalPartyKind string
+
+// Known values of ProposalPartyKind.
+const (
+	// ProposalPartyKindCounterparty is the value "counterparty".
+	ProposalPartyKindCounterparty ProposalPartyKind = "counterparty"
+	// ProposalPartyKindIndividual is the value "individual".
+	ProposalPartyKindIndividual ProposalPartyKind = "individual"
+)
 
 // ProposalPosting: Проводка — запись «дебет счёта / кредит счёта на сумму» в бухгалтерском учёте. В карточке — ожидаемые проводки; в result и в ответе одобрения — фактические, прочитанные из 1С после проведения.
 type ProposalPosting struct {
@@ -13203,6 +13300,55 @@ func (v ProposalResult) MarshalJSON() ([]byte, error) {
 	}
 	return json.Marshal(p)
 }
+
+// ProposalRowParty: Сторона из строки табличной части: кому идут деньги по этой строке
+type ProposalRowParty struct {
+	// Amount is the "amount" property.
+	Amount *Money `json:"amount,omitempty"`
+	// БИН/ИИН — 12 цифр (БИН у юрлица, ИИН у ИП и физлица). Нет — в 1С не заполнен
+	BIN *string `json:"bin,omitempty"`
+	// counterparty — контрагент; individual — физическое лицо (подотчётник, работник), имя тогда «Физическое лицо не найдено в 1С», если его нет. Нет — своя организация
+	Kind *ProposalRowPartyKind `json:"kind,omitempty"`
+	// Название для показа. Не нашёлся в 1С — «Контрагент не найден в 1С»
+	Name string `json:"name"`
+	// Ref_Key контрагента или организации в 1С (GUID). Показывать не нужно — это ссылка для перехода в 1С и для отладки
+	Ref string `json:"ref"`
+	// Табличная часть 1С, из строки которой сторона (ПеречислениеВПодотчет, ОплатаПоставщикам…)
+	Section string `json:"section"`
+
+	raw json.RawMessage
+}
+
+// UnmarshalJSON decodes the object and keeps its JSON for RawJSON and ExtraFields.
+func (v *ProposalRowParty) UnmarshalJSON(data []byte) error {
+	type plain ProposalRowParty
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	v.raw = append(v.raw[:0], data...)
+	return nil
+}
+
+// RawJSON returns the JSON this value was decoded from; it is empty for a value built in code.
+func (v ProposalRowParty) RawJSON() string { return string(v.raw) }
+
+// ExtraFields returns the properties of the decoded JSON that this SDK version has no field for.
+func (v ProposalRowParty) ExtraFields() map[string]json.RawMessage {
+	return extraFields(v.raw, "amount", "bin", "kind", "name", "ref", "section")
+}
+
+// ProposalRowPartyKind: counterparty — контрагент; individual — физическое лицо (подотчётник, работник), имя тогда «Физическое лицо не найдено в 1С», если его нет. Нет — своя организация
+//
+// The set is open: a value this SDK version does not know is kept as it was received.
+type ProposalRowPartyKind string
+
+// Known values of ProposalRowPartyKind.
+const (
+	// ProposalRowPartyKindCounterparty is the value "counterparty".
+	ProposalRowPartyKindCounterparty ProposalRowPartyKind = "counterparty"
+	// ProposalRowPartyKindIndividual is the value "individual".
+	ProposalRowPartyKindIndividual ProposalRowPartyKind = "individual"
+)
 
 // ProposalSource: Откуда пришло предложение
 type ProposalSource struct {

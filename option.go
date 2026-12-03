@@ -41,7 +41,10 @@ type config struct {
 	companyID         string
 	webhookSecret     secret
 	httpClient        *http.Client
-	timeout           time.Duration // 0: DefaultTimeout or DefaultChatTimeout, depending on the call
+	timeout           time.Duration // ordinary calls; 0: DefaultTimeout
+	chatTimeout       time.Duration // non-streaming chat turns; 0: DefaultChatTimeout
+	callTimeout       time.Duration // WithTimeout given to one call: every kind of call; 0: not set
+	perCall           bool          // the options being applied are those of one call
 	streamIdleTimeout time.Duration
 	maxRetries        int
 	headers           *http.Header // behind a pointer, like the secrets: it may carry credentials
@@ -87,6 +90,15 @@ func configFromEnv() config {
 		streamIdleTimeout: DefaultStreamIdleTimeout,
 		maxRetries:        DefaultMaxRetries,
 	}
+}
+
+// withCall returns the configuration of one call: with, where a timeout option bounds the
+// call whatever its kind.
+func (c config) withCall(opts []Option) config {
+	c.perCall = true
+	c = c.with(opts)
+	c.perCall = false
+	return c
 }
 
 // with returns a copy of the configuration with the options applied. The receiver is not
@@ -174,15 +186,35 @@ func WithHTTPClient(hc *http.Client) Option {
 }
 
 // WithTimeout sets the timeout of one attempt of a non-streaming call; it covers the whole
-// attempt including reading the response body. It replaces both DefaultTimeout and
-// DefaultChatTimeout. A deadline on the context of a call is honoured as well: whichever
-// comes first wins. Zero or a negative value restores the defaults.
+// attempt including reading the response body. Given to a client (NewClient,
+// Client.WithOptions), it replaces DefaultTimeout of ordinary calls only: a non-streaming chat
+// turn keeps DefaultChatTimeout or the value of WithChatTimeout. Given to one call, it bounds
+// that call whatever its kind, a chat turn included. A deadline on the context of a call is
+// honoured as well: whichever comes first wins. Zero or a negative value restores the default.
 func WithTimeout(d time.Duration) Option {
 	return func(c *config) {
 		if d < 0 {
 			d = 0
 		}
-		c.timeout = d
+		if c.perCall {
+			c.callTimeout = d
+		} else {
+			c.timeout = d
+		}
+	}
+}
+
+// WithChatTimeout sets the timeout of one attempt of a non-streaming chat turn (Chat.Create,
+// Chat.Answer, Client.Ask), which waits for the whole answer. The default is
+// DefaultChatTimeout. Keep it longer than a turn may take: a cut turn goes on and is charged
+// on the server, and its retry fails with 409 idempotency_in_progress. Zero or a negative
+// value restores the default.
+func WithChatTimeout(d time.Duration) Option {
+	return func(c *config) {
+		if d < 0 {
+			d = 0
+		}
+		c.chatTimeout = d
 	}
 }
 

@@ -1146,10 +1146,68 @@ func TestDefaultTimeouts(t *testing.T) {
 	if _, err := client.Ask(ctx, "q"); !errors.As(err, &timeoutErr) {
 		t.Errorf("Ask: %T %v", err, err)
 	}
-	// An explicit timeout applies to chat turns as well.
-	_, err := client.Ask(context.Background(), "q", WithTimeout(40*time.Millisecond))
+	// A timeout given to the call applies to a chat turn as well.
+	_, err := client.Ask(context.Background(), "q", WithRequestTimeout(40*time.Millisecond))
 	if !errors.As(err, &timeoutErr) || timeoutErr.Limit != 40*time.Millisecond {
-		t.Errorf("Ask with a timeout: %T %v", err, err)
+		t.Errorf("Ask with a call timeout: %T %v", err, err)
+	}
+	_, err = client.Ask(context.Background(), "q", WithTimeout(40*time.Millisecond))
+	if !errors.As(err, &timeoutErr) || timeoutErr.Limit != 40*time.Millisecond {
+		t.Errorf("Ask with WithTimeout on the call: %T %v", err, err)
+	}
+	// The timeout of a client is for ordinary calls only; a chat turn has its own.
+	cfg = NewClient(WithTimeout(20 * time.Second)).cfg
+	if got := cfg.attemptTimeout(&requestSpec{}); got != 20*time.Second {
+		t.Errorf("ordinary call with a client timeout: %v", got)
+	}
+	if got := cfg.attemptTimeout(&requestSpec{longRunning: true}); got != DefaultChatTimeout {
+		t.Errorf("chat turn with a client timeout: %v", got)
+	}
+	cfg = NewClient(WithTimeout(20*time.Second), WithChatTimeout(time.Minute)).cfg
+	if got := cfg.attemptTimeout(&requestSpec{longRunning: true}); got != time.Minute {
+		t.Errorf("chat turn with a client chat timeout: %v", got)
+	}
+	if got := cfg.attemptTimeout(&requestSpec{}); got != 20*time.Second {
+		t.Errorf("ordinary call with a client chat timeout: %v", got)
+	}
+	cfg = NewClient(WithChatTimeout(time.Minute)).cfg.with([]Option{WithChatTimeout(0)})
+	if got := cfg.attemptTimeout(&requestSpec{longRunning: true}); got != DefaultChatTimeout {
+		t.Errorf("WithChatTimeout(0): %v", got)
+	}
+	// A client timeout set with WithOptions stays a client timeout.
+	cfg = NewClient().WithOptions(WithTimeout(20 * time.Second)).cfg
+	if got := cfg.attemptTimeout(&requestSpec{longRunning: true}); got != DefaultChatTimeout {
+		t.Errorf("chat turn with WithOptions(WithTimeout): %v", got)
+	}
+	_, err = client.WithOptions(WithChatTimeout(40*time.Millisecond)).Ask(context.Background(), "q")
+	if !errors.As(err, &timeoutErr) || timeoutErr.Limit != 40*time.Millisecond {
+		t.Errorf("Ask with a client chat timeout: %T %v", err, err)
+	}
+}
+
+// A client configured with a short timeout for ordinary calls (README:retries) must still wait
+// for a chat turn: cutting it would retry the POST while the turn runs, get 409
+// idempotency_in_progress and fail, although the turn finishes and is charged.
+func TestClientTimeoutDoesNotCutChatTurns(t *testing.T) {
+	m := newMock(t, func(w http.ResponseWriter, r *http.Request, _ int) {
+		time.Sleep(500 * time.Millisecond)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"dialog_id":"dlg_1","turn_no":1,"answer":"42","proposals":[],"pending_question":null,"questions":[],"citations":[],"errors":[]}`)
+	})
+	client := m.client(nil).WithOptions(WithTimeout(100 * time.Millisecond))
+	res, err := client.Ask(context.Background(), "q")
+	if err != nil || res.Answer != "42" || len(m.requests()) != 1 {
+		t.Fatalf("Ask: %v, %d attempts", err, len(m.requests()))
+	}
+	turn, err := client.Chat.Create(context.Background(), ChatMessageRequest{Message: Ptr("q")})
+	if err != nil || turn.Answer != "42" || len(m.requests()) != 2 {
+		t.Fatalf("Chat.Create: %v, %d attempts", err, len(m.requests()))
+	}
+	// The same client still cuts an ordinary call.
+	_, err = client.Workspaces.List(context.Background(), WithMaxRetries(0))
+	var timeoutErr *TimeoutError
+	if !errors.As(err, &timeoutErr) || timeoutErr.Limit != 100*time.Millisecond {
+		t.Fatalf("ordinary call: %T %v", err, err)
 	}
 }
 

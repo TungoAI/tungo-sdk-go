@@ -95,7 +95,8 @@ client := tungo.NewClient(
 	tungo.WithCompanyID("co_123"),                // default: TUNGO_COMPANY_ID
 	tungo.WithWorkspaceID("ws_123"),              // default: TUNGO_WORKSPACE_ID
 	tungo.WithBaseURL(os.Getenv("MY_TUNGO_URL")), // default (also when the value is empty): TUNGO_BASE_URL, then https://api.tungo.kz
-	tungo.WithTimeout(30*time.Second),            // default: 60 s, 600 s for a chat turn
+	tungo.WithTimeout(30*time.Second),            // default: 60 s; not for a chat turn
+	tungo.WithChatTimeout(5*time.Minute),         // default: 600 s, a non-streaming chat turn
 	tungo.WithMaxRetries(3),                      // default: 2
 	tungo.WithHTTPClient(&http.Client{}),         // default: a shared client with keep-alive
 	tungo.WithHeader("X-Trace", "billing-job"),
@@ -190,6 +191,7 @@ if tungo.KindOf(err) == tungo.KindAuthentication {
 client := base.WithOptions(
 	tungo.WithMaxRetries(5),           // 0 disables retries
 	tungo.WithTimeout(20*time.Second), // for every attempt, the response body included
+	// A chat turn keeps its own 600 s (WithChatTimeout): a cut turn goes on and is charged.
 )
 
 // ...or for one call.
@@ -219,7 +221,7 @@ if err != nil {
 fmt.Println(turn.Answer)
 ```
 
-`WithTimeout` и `WithRequestTimeout` ограничивают одну попытку. SDK никогда не задаёт `http.Client.Timeout`, поэтому собственный HTTP-клиент продолжает работать для потоков. `WithStreamIdleTimeout` меняет тайм-аут простоя потоков; он учитывает только время, пока чтение ждёт сервер, а не время, которое ваш код тратит на событие. `Retry-After`, равный нулю или указывающий в прошлое, не заставляет SDK повторять сразу: действует обычная пауза. Заголовки лимита запросов из ответа доступны через `WithResponseInto` и `Response.RateLimit`.
+`WithTimeout` и `WithRequestTimeout` ограничивают одну попытку. Заданный клиенту, `WithTimeout` действует только на обычные вызовы: у хода чата без потока (`Chat.Create`, `Chat.Answer`, `Ask`) свой `WithChatTimeout` (по умолчанию 600 с), потому что прерванный ход продолжается и списывается, а его повтор падает с 409 `idempotency_in_progress`; переданный одному вызову, он ограничивает этот вызов любого вида. SDK никогда не задаёт `http.Client.Timeout`, поэтому собственный HTTP-клиент продолжает работать для потоков. `WithStreamIdleTimeout` меняет тайм-аут простоя потоков; он учитывает только время, пока чтение ждёт сервер, а не время, которое ваш код тратит на событие. `Retry-After`, равный нулю или указывающий в прошлое, не заставляет SDK повторять сразу: действует обычная пауза. Заголовки лимита запросов из ответа доступны через `WithResponseInto` и `Response.RateLimit`.
 
 ## Постраничная выдача
 
@@ -481,7 +483,7 @@ fmt.Println(job.Running) // false
 
 ## Версии и поддержка
 
-Библиотека следует [семантическому версионированию](https://semver.org/lang/ru/). Промежуточные и исправляющие выпуски совместимы: API растёт добавлениями, а поле или метод, которые уйдут, сначала помечаются устаревшими и живут не меньше шести месяцев. Несовместимые изменения бывают только в новой старшей версии и перечислены, с указаниями по переходу, в [истории изменений](https://github.com/TungoAI/tungo-sdk-go/blob/main/CHANGELOG.md). Этот README описывает версию 2.0.0.
+Библиотека следует [семантическому версионированию](https://semver.org/lang/ru/). Промежуточные и исправляющие выпуски совместимы: API растёт добавлениями, а поле или метод, которые уйдут, сначала помечаются устаревшими и живут не меньше шести месяцев. Несовместимые изменения бывают только в новой старшей версии и перечислены, с указаниями по переходу, в [истории изменений](https://github.com/TungoAI/tungo-sdk-go/blob/main/CHANGELOG.md). Этот README описывает версию 2.0.1.
 
 С вопросами и проблемами обращайтесь в поддержку в [личном кабинете Tungo](https://app.tungo.kz). Код создаётся генератором из контракта API, и правка созданного файла затирается при следующей генерации, поэтому опишите нужное изменение в обращении, а не присылайте pull request. Об уязвимости сообщайте по [политике безопасности](https://github.com/TungoAI/tungo-sdk-go/blob/main/SECURITY.md).
 

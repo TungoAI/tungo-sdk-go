@@ -88,7 +88,7 @@ type requestSpec struct {
 	// defaultKey is the Idempotency-Key used when the caller gives none (the event id of a hook
 	// event): the backend reads Idempotency-Key before X-Event-Id, so a random key would override it.
 	defaultKey  string
-	longRunning bool // non-streaming chat turn: DefaultChatTimeout
+	longRunning bool // non-streaming chat turn: WithChatTimeout, DefaultChatTimeout
 	stream      bool // server-sent events: no total timeout
 	download    bool // the answer is a file: Accept */*, the body is returned as it is
 }
@@ -339,7 +339,7 @@ func (r *call) response() *Response {
 
 // execute sends the request, retrying when that is safe, and returns the 2xx response.
 func (c *Client) execute(ctx context.Context, spec *requestSpec, opts []Option) (*call, error) {
-	cfg := c.cfg.with(opts)
+	cfg := c.cfg.withCall(opts)
 	op := spec.method + " " + spec.path
 	if ctx == nil {
 		return nil, &ValidationError{Param: "ctx", Message: "the context must not be nil"}
@@ -591,14 +591,18 @@ func transportError(parent context.Context, op string, err error, cause error, l
 	return &ConnectionError{Op: op, Err: err}
 }
 
-// attemptTimeout is the time one attempt of an ordinary call may take: the configured timeout,
-// or the default for the kind of call.
+// attemptTimeout is the time one attempt of an ordinary call may take: the timeout given to the
+// call, else the client's timeout for the kind of call, else the default for that kind.
 func (c *config) attemptTimeout(spec *requestSpec) time.Duration {
 	switch {
-	case c.timeout > 0:
-		return c.timeout
+	case c.callTimeout > 0:
+		return c.callTimeout
+	case spec.longRunning && c.chatTimeout > 0:
+		return c.chatTimeout
 	case spec.longRunning:
 		return DefaultChatTimeout
+	case c.timeout > 0:
+		return c.timeout
 	default:
 		return DefaultTimeout
 	}

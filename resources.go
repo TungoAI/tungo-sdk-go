@@ -570,7 +570,7 @@ func (s *ChatService) ListAll(ctx context.Context, params *ChatListParams, opts 
 //
 // POST /v1/companies/{co}/chat
 //
-// The call waits for the whole answer (the default timeout is DefaultChatTimeout); use CreateStream to receive it as it is produced.
+// The call waits for the whole answer (the timeout is WithChatTimeout, DefaultChatTimeout by default, not the WithTimeout of the client); use CreateStream to receive it as it is produced.
 //
 // An Idempotency-Key is generated automatically and reused for retries; override it with WithIdempotencyKey.
 //
@@ -733,14 +733,17 @@ func (s *ChatService) DeleteUpload(ctx context.Context, upload string, opts ...O
 //
 // PUT /v1/companies/{co}/chat/uploads/{upload}/parts/{n}
 //
+// The body is sent as it is, with Content-Type application/octet-stream.
+//
 // Required permission: chat.use.
-func (s *ChatService) PutUploadPart(ctx context.Context, upload string, n string, opts ...Option) (*ChatUploadPart, error) {
+func (s *ChatService) PutUploadPart(ctx context.Context, upload string, n string, body []byte, opts ...Option) (*ChatUploadPart, error) {
 	spec := requestSpec{
 		method:   "PUT",
 		path:     "/v1/companies/{co}/chat/uploads/{upload}/parts/{n}",
 		pathArgs: []string{"upload", upload, "n", n},
 		auth:     authKey,
 	}
+	spec.rawBody, spec.hasBody, spec.contentType = body, true, "application/octet-stream"
 	out := new(ChatUploadPart)
 	if err := s.client.do(ctx, &spec, out, opts); err != nil {
 		return nil, err
@@ -790,7 +793,7 @@ func (s *ChatService) Delete(ctx context.Context, id string, opts ...Option) (*C
 //
 // POST /v1/companies/{co}/chat/{id}/answer
 //
-// The call waits for the whole answer (the default timeout is DefaultChatTimeout); use AnswerStream to receive it as it is produced.
+// The call waits for the whole answer (the timeout is WithChatTimeout, DefaultChatTimeout by default, not the WithTimeout of the client); use AnswerStream to receive it as it is produced.
 //
 // Required permission: chat.use.
 func (s *ChatService) Answer(ctx context.Context, id string, body ChatAnswerRequest, opts ...Option) (*ChatTurnResult, error) {

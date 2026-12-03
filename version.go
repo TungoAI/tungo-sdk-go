@@ -4,13 +4,13 @@ package tungo
 
 // Version is the version of this SDK. It is sent in the User-Agent header
 // (tungo-sdk-go/<version>) and always equals the git tag of the release.
-const Version = "2.0.0" // x-release-version
+const Version = "2.0.1" // x-release-version
 
 // ContractVersion is the version of the API contract this SDK was generated from.
 const ContractVersion = "0.1.0"
 
 // ContractHash is the SHA-256 of the API contract this SDK was generated from.
-const ContractHash = "20223e38c913a79570bc6220ee81a5ad4f71b3a171414c7e9d55123a3b07009f"
+const ContractHash = "ff022db9c9d88615542e1b7665a4a1c027bbc61b4b475817b0f99fb774e74f08"
 
 // DefaultBaseURL is the production API host used unless WithBaseURL or TUNGO_BASE_URL says otherwise.
 const DefaultBaseURL = "https://api.tungo.kz"

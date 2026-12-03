@@ -33,7 +33,8 @@ func readmeConfig(ctx context.Context) error {
 		tungo.WithCompanyID("co_123"),                // default: TUNGO_COMPANY_ID
 		tungo.WithWorkspaceID("ws_123"),              // default: TUNGO_WORKSPACE_ID
 		tungo.WithBaseURL(os.Getenv("MY_TUNGO_URL")), // default (also when the value is empty): TUNGO_BASE_URL, then https://api.tungo.kz
-		tungo.WithTimeout(30*time.Second),            // default: 60 s, 600 s for a chat turn
+		tungo.WithTimeout(30*time.Second),            // default: 60 s; not for a chat turn
+		tungo.WithChatTimeout(5*time.Minute),         // default: 600 s, a non-streaming chat turn
 		tungo.WithMaxRetries(3),                      // default: 2
 		tungo.WithHTTPClient(&http.Client{}),         // default: a shared client with keep-alive
 		tungo.WithHeader("X-Trace", "billing-job"),
@@ -104,6 +105,7 @@ func readmeRetries(ctx context.Context, base *tungo.Client) error {
 	client := base.WithOptions(
 		tungo.WithMaxRetries(5),           // 0 disables retries
 		tungo.WithTimeout(20*time.Second), // for every attempt, the response body included
+		// A chat turn keeps its own 600 s (WithChatTimeout): a cut turn goes on and is charged.
 	)
 
 	// ...or for one call.

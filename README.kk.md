@@ -95,7 +95,8 @@ client := tungo.NewClient(
 	tungo.WithCompanyID("co_123"),                // default: TUNGO_COMPANY_ID
 	tungo.WithWorkspaceID("ws_123"),              // default: TUNGO_WORKSPACE_ID
 	tungo.WithBaseURL(os.Getenv("MY_TUNGO_URL")), // default (also when the value is empty): TUNGO_BASE_URL, then https://api.tungo.kz
-	tungo.WithTimeout(30*time.Second),            // default: 60 s, 600 s for a chat turn
+	tungo.WithTimeout(30*time.Second),            // default: 60 s; not for a chat turn
+	tungo.WithChatTimeout(5*time.Minute),         // default: 600 s, a non-streaming chat turn
 	tungo.WithMaxRetries(3),                      // default: 2
 	tungo.WithHTTPClient(&http.Client{}),         // default: a shared client with keep-alive
 	tungo.WithHeader("X-Trace", "billing-job"),
@@ -190,6 +191,7 @@ SDK-ның барлық қателері `tungo.Error` интерфейсін ж
 client := base.WithOptions(
 	tungo.WithMaxRetries(5),           // 0 disables retries
 	tungo.WithTimeout(20*time.Second), // for every attempt, the response body included
+	// A chat turn keeps its own 600 s (WithChatTimeout): a cut turn goes on and is charged.
 )
 
 // ...or for one call.
@@ -219,7 +221,7 @@ if err != nil {
 fmt.Println(turn.Answer)
 ```
 
-`WithTimeout` пен `WithRequestTimeout` бір әрекетті шектейді. SDK ешқашан `http.Client.Timeout` орнатпайды, сондықтан өзіңіздің HTTP-клиентіңіз ағындар үшін жұмыс істей береді. `WithStreamIdleTimeout` ағындардың бос тұру уақытын өзгертеді; ол сіздің кодыңыздың оқиғаға жұмсаған уақытын емес, тек оқу әрекетінің серверді күткен уақытын санайды. Нөлдік немесе өткен уақытты көрсететін `Retry-After` SDK-ны бірден қайталауға мәжбүрлемейді: кәдімгі кідіріс қолданылады. Жауаптың сұраулар лимиті тақырыптары `WithResponseInto` және `Response.RateLimit` арқылы қолжетімді.
+`WithTimeout` пен `WithRequestTimeout` бір әрекетті шектейді. Клиентке берілген `WithTimeout` тек қарапайым шақыруларға қолданылады: ағынсыз чат жүрісінің (`Chat.Create`, `Chat.Answer`, `Ask`) өз `WithChatTimeout` мәні бар (әдепкі 600 с), себебі үзілген жүріс серверде жалғасып, ақысы алынады, ал оның қайталануы 409 `idempotency_in_progress` қатесімен аяқталады; бір шақыруға берілсе, ол түріне қарамастан сол шақыруды шектейді. SDK ешқашан `http.Client.Timeout` орнатпайды, сондықтан өзіңіздің HTTP-клиентіңіз ағындар үшін жұмыс істей береді. `WithStreamIdleTimeout` ағындардың бос тұру уақытын өзгертеді; ол сіздің кодыңыздың оқиғаға жұмсаған уақытын емес, тек оқу әрекетінің серверді күткен уақытын санайды. Нөлдік немесе өткен уақытты көрсететін `Retry-After` SDK-ны бірден қайталауға мәжбүрлемейді: кәдімгі кідіріс қолданылады. Жауаптың сұраулар лимиті тақырыптары `WithResponseInto` және `Response.RateLimit` арқылы қолжетімді.
 
 ## Беттеп шығару
 
@@ -481,7 +483,7 @@ Tungo платформасы API-інің келісімшартынан жас�
 
 ## Нұсқалар және қолдау
 
-Кітапхана [семантикалық нұсқалауды](https://semver.org/) ұстанады. Аралық және түзету шығарылымдары үйлесімді: API толықтыру арқылы өседі, ал алынатын өріс не әдіс алдымен ескірген деп белгіленіп, кемінде алты ай сақталады. Үйлесімсіз өзгерістер тек жаңа жоғарғы нұсқада болады және ауысу нұсқауларымен бірге [өзгерістер тарихында](https://github.com/TungoAI/tungo-sdk-go/blob/main/CHANGELOG.md) келтіріледі. Бұл README 2.0.0 нұсқасын сипаттайды.
+Кітапхана [семантикалық нұсқалауды](https://semver.org/) ұстанады. Аралық және түзету шығарылымдары үйлесімді: API толықтыру арқылы өседі, ал алынатын өріс не әдіс алдымен ескірген деп белгіленіп, кемінде алты ай сақталады. Үйлесімсіз өзгерістер тек жаңа жоғарғы нұсқада болады және ауысу нұсқауларымен бірге [өзгерістер тарихында](https://github.com/TungoAI/tungo-sdk-go/blob/main/CHANGELOG.md) келтіріледі. Бұл README 2.0.1 нұсқасын сипаттайды.
 
 Сұрақтар мен мәселелер бойынша [Tungo жеке кабинетіндегі](https://app.tungo.kz) қолдау қызметіне жүгініңіз. Код API келісімшартынан генератормен жасалады, ал жасалған файлға енгізілген түзету келесі генерация кезінде өшіріледі, сондықтан pull request жібермей, қажетті өзгерісті өтінішіңізде сипаттаңыз. Осалдық туралы [қауіпсіздік саясаты](https://github.com/TungoAI/tungo-sdk-go/blob/main/SECURITY.md) бойынша хабарлаңыз.
 
